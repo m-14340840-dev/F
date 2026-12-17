@@ -14,18 +14,42 @@ jobs:
         run: |
           wget -q https://services.gradle.org/distributions/gradle-4.9-bin.zip
           unzip -q gradle-4.9-bin.zip
+      - name: Pick a Forge version that exists on the server
+        shell: bash
+        run: |
+          B=https://maven.minecraftforge.net/net/minecraftforge/forge
+          {
+            echo "Versions the server lists for 1.12.2:"
+            curl -s -m 30 "$B/maven-metadata.xml" | grep -o "1.12.2-14.23.5.[0-9]*" | sort -u | tail -8
+            FOUND=""
+            for v in 2860 2859 2858 2857 2856 2855 2854 2853 2852 2851 2850 2849 2848 2847 2846 2845; do
+              code=$(curl -s -m 30 -o /dev/null -w "%{http_code}" -I -L "$B/1.12.2-14.23.5.$v/forge-1.12.2-14.23.5.$v-userdev.jar")
+              echo "userdev $v -> HTTP $code"
+              if [ "$code" = "200" ]; then FOUND=$v; break; fi
+            done
+            if [ -n "$FOUND" ]; then
+              sed -i "s/1\.12\.2-14\.23\.5\.[0-9]*/1.12.2-14.23.5.$FOUND/" proj/build.gradle
+              echo "USING FORGE 14.23.5.$FOUND"
+            else
+              echo "NO userdev jar answered 200 - see codes above"
+            fi
+          } 2>&1 | tee probe.log
       - name: Build
         shell: bash
         working-directory: proj
         run: ../gradle-4.9/bin/gradle setupCIWorkspace build --no-daemon 2>&1 | tee build.log
-      - name: Show compile errors
+      - name: Show what happened
         if: failure()
         shell: bash
         run: |
           {
-            echo "## Errors"
+            echo "## Forge server check"
             echo '```'
-            grep -B2 -A3 -E "error:|FAILURE|What went wrong|Could not" proj/build.log | head -100
+            cat probe.log
+            echo '```'
+            echo "## Build errors"
+            echo '```'
+            grep -B2 -A4 -E "error:|What went wrong|Could not" proj/build.log | head -80
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
