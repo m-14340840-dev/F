@@ -1,0 +1,34 @@
+name: Build 1.12.2 mod
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: mkdir proj && unzip -q deadrails_werewolves_1.12.2_SOURCE.zip -d proj
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 8
+      - name: Install Gradle 4.9
+        run: |
+          wget -q https://services.gradle.org/distributions/gradle-4.9-bin.zip
+          unzip -q gradle-4.9-bin.zip
+      - name: Build
+        shell: bash
+        working-directory: proj
+        run: ../gradle-4.9/bin/gradle setupCIWorkspace build --no-daemon 2>&1 | tee build.log
+      - name: Show compile errors
+        if: failure()
+        shell: bash
+        run: |
+          {
+            echo "## Errors"
+            echo '```'
+            grep -B2 -A3 -E "error:|FAILURE|What went wrong|Could not" proj/build.log | head -100
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: werewolf-mod-1.12.2-jar
+          path: proj/build/libs/*.jar
